@@ -29,7 +29,8 @@ export const NAV_SECTIONS = [
             { url: CAMPAIGNS_URL, label: 'Campaigns', campaigns: true },
             { url: '/master/supplier', label: 'Suppliers' },
             { url: '/master/vehicles', label: 'Vehicles' },
-            { url: '/master/agent', label: 'Agents' }
+            { url: '/master/agent', label: 'Agents' },
+            { url: '/integration/yhm', label: 'Partner hotels' }
         ]
     },
     {

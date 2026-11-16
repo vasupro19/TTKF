@@ -123,6 +123,7 @@ const PackageItenaryView = lazy(() => import('@views/forms/packageItenary/actitv
 // ---- lead channels: email inboxes and Facebook pages ----
 const EmailLeads = lazy(() => import('@views/integrations/EmailLeads'))
 const FacebookLeads = lazy(() => import('@views/integrations/FacebookLeads'))
+const PartnerHotels = lazy(() => import('@views/integrations/PartnerHotels'))
 
 const SupplierForm = lazy(() => import('@/app/views/masters/supplier/create'))
 const MasterSupplierTable = lazy(() => import('@/app/views/masters/supplier'))
@@ -432,6 +433,14 @@ const protectedRoutes = {
             element: (
                 <Suspense fallback={<Loader />}>
                     <FacebookLeads />
+                </Suspense>
+            )
+        },
+        {
+            path: '/integration/yhm',
+            element: (
+                <Suspense fallback={<Loader />}>
+                    <PartnerHotels />
                 </Suspense>
             )
         },
