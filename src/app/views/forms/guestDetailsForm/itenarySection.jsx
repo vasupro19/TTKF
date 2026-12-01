@@ -30,7 +30,7 @@ import { alpha, useTheme } from '@mui/material/styles'
 import { Add, AutoAwesome, Close, OpenInFull } from '@mui/icons-material'
 import DayCard from './quote/DayCard'
 import QuoteRail from './quote/QuoteRail'
-import { sendChecklist, sentLine, viewLine } from './quote/quoteStatus'
+import { bookingState, sendChecklist, sentLine, viewLine } from './quote/quoteStatus'
 import { HOTEL_TIERS, daysSummary, entryTypeLabel, formatRupees, hotelList } from './quote/quoteDays'
 import { confirmedShape, priceShape, quoteDayShape } from './quote/shapes'
 
@@ -249,32 +249,15 @@ function DaysTable({ days, onEdit }) {
 
 DaysTable.propTypes = { days: PropTypes.arrayOf(quoteDayShape).isRequired, onEdit: PropTypes.func.isRequired }
 
-const tierLabel = key => HOTEL_TIERS.find(tier => tier.priceKey === key)?.label || key || ''
-
-function BookingNote({ confirmed = null, currentQuoteNo }) {
-    if (!confirmed?.selectedPackage) {
-        return (
-            <Typography color='text.secondary' sx={{ fontSize: '0.9375rem' }}>
-                When the guest confirms, turn this quote into a booking.
-            </Typography>
-        )
-    }
-    const what = `${tierLabel(confirmed.selectedPackage)} at ${formatRupees(confirmed.sellingPrice) || '—'}`
-    if (confirmed.quotationNo === currentQuoteNo) {
-        return (
-            <Typography sx={{ fontSize: '0.9375rem' }}>
-                Quote {currentQuoteNo} is booked — {what}.
-            </Typography>
-        )
-    }
-    return (
-        <Typography sx={{ fontSize: '0.9375rem', color: 'warning.dark' }}>
-            Quote {confirmed.quotationNo} is booked ({what}). Booking Quote {currentQuoteNo} replaces it.
-        </Typography>
-    )
+function BookingNote({ text, tone }) {
+    const color = { muted: 'text.secondary', plain: 'text.primary', warning: 'warning.dark', error: 'error.main' }[tone]
+    return <Typography sx={{ fontSize: '0.9375rem', color }}>{text}</Typography>
 }
 
-BookingNote.propTypes = { confirmed: confirmedShape, currentQuoteNo: PropTypes.number.isRequired }
+BookingNote.propTypes = {
+    text: PropTypes.string.isRequired,
+    tone: PropTypes.oneOf(['muted', 'plain', 'warning', 'error']).isRequired
+}
 
 const card = {
     border: '1px solid',
@@ -336,11 +319,7 @@ export default function ItinerarySection({
     const [pendingPackage, setPendingPackage] = useState(null)
 
     const hasDays = days.length > 0
-    const bookedThis = confirmedPackage?.selectedPackage && confirmedPackage.quotationNo === currentQuoteNo
-    const bookedOther = confirmedPackage?.selectedPackage && confirmedPackage.quotationNo !== currentQuoteNo
-    let convertLabel = `Book Quote ${currentQuoteNo}`
-    if (bookedThis) convertLabel = 'Update the booking'
-    if (bookedOther) convertLabel = `Book Quote ${currentQuoteNo} instead`
+    const booking = bookingState({ confirmed: confirmedPackage, currentQuoteNo })
 
     const pickPackage = pkg => (hasDays ? setPendingPackage(pkg) : onApplyPackage(pkg))
 
@@ -545,8 +524,9 @@ export default function ItinerarySection({
                         onPreview={onPreview}
                         onDownloadPdf={onDownloadPdf}
                         onWhatsApp={onWhatsApp}
-                        bookingNote={<BookingNote confirmed={confirmedPackage} currentQuoteNo={currentQuoteNo} />}
-                        convertLabel={convertLabel}
+                        bookingNote={<BookingNote text={booking.text} tone={booking.tone} />}
+                        canBook={hasDays && booking.canBook}
+                        convertLabel={booking.label}
                         onConvert={onConvert}
                     />
                 </Box>

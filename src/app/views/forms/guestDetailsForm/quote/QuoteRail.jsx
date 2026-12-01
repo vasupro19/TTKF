@@ -20,6 +20,7 @@ export default function QuoteRail({
     onDownloadPdf,
     onWhatsApp,
     bookingNote,
+    canBook = canSend,
     convertLabel,
     onConvert
 }) {
@@ -127,7 +128,7 @@ export default function QuoteRail({
                     Booking
                 </Typography>
                 {bookingNote}
-                <Button fullWidth variant='outlined' onClick={onConvert} disabled={!canSend} sx={{ mt: 1.5 }}>
+                <Button fullWidth variant='outlined' onClick={onConvert} disabled={!canBook} sx={{ mt: 1.5 }}>
                     {convertLabel}
                 </Button>
             </Box>
@@ -152,6 +153,7 @@ QuoteRail.propTypes = {
     onDownloadPdf: PropTypes.func.isRequired,
     onWhatsApp: PropTypes.func.isRequired,
     bookingNote: PropTypes.node.isRequired,
+    canBook: PropTypes.bool,
     convertLabel: PropTypes.string.isRequired,
     onConvert: PropTypes.func.isRequired
 }

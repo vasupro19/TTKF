@@ -3,7 +3,7 @@
  */
 import PropTypes from 'prop-types'
 
-const { number, oneOfType, shape, string } = PropTypes
+const { bool, number, oneOfType, shape, string } = PropTypes
 
 export const quoteDayShape = shape({
     title: string,
@@ -26,7 +26,10 @@ export const priceShape = shape({
 export const confirmedShape = shape({
     quotationNo: number,
     selectedPackage: string,
-    sellingPrice: oneOfType([number, string])
+    sellingPrice: oneOfType([number, string]),
+    guestPaidAmount: oneOfType([number, string]),
+    // ? whether another quote can be booked now, and if not what to remove first
+    quoteSwitch: shape({ allowed: bool, reason: string })
 })
 
 // ? the add/edit-day form: the day plus the destination hotels it saves back

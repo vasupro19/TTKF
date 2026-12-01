@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'vitest'
-import { hasPrice, quoteStageKey, sendChecklist, sentLine, viewLine, whatsAppMessage } from './quoteStatus'
+import {
+    bookingState,
+    hasPrice,
+    quoteStageKey,
+    sendChecklist,
+    sentLine,
+    viewLine,
+    whatsAppMessage
+} from './quoteStatus'
 
 describe('quote status', () => {
     test('a price in any hotel category counts', () => {
@@ -68,5 +76,56 @@ describe('quote status', () => {
         expect(text.split('\n')).toContain('https://crm.example.com/v1/public/quote/a/b')
         expect(text).not.toMatch(/attached/i)
         expect(whatsAppMessage({ url: 'x' })).toContain('Hi there,')
+    })
+})
+
+describe('the Book card', () => {
+    const quote4 = { quotationNo: 4, selectedPackage: 'superDeluxePrice', sellingPrice: 25000, guestPaidAmount: 2000 }
+
+    test('nothing booked yet', () => {
+        expect(bookingState({ confirmed: null, currentQuoteNo: 5 })).toEqual({
+            label: 'Book Quote 5',
+            text: 'When the guest confirms, turn this quote into a booking.',
+            tone: 'muted',
+            canBook: true
+        })
+    })
+
+    test('this quote is the booked one', () => {
+        expect(bookingState({ confirmed: quote4, currentQuoteNo: 4 })).toMatchObject({
+            label: 'Update the booking',
+            text: 'Quote 4 is booked — Super Deluxe at ₹25,000.',
+            canBook: true
+        })
+    })
+
+    test('another quote is booked with a payment on it: this one can still be booked, and the payment stays', () => {
+        expect(
+            bookingState({ confirmed: { ...quote4, quoteSwitch: { allowed: true, reason: null } }, currentQuoteNo: 5 })
+        ).toEqual({
+            label: 'Book Quote 5 instead',
+            text: 'Quote 4 is booked (Super Deluxe at ₹25,000). Booking Quote 5 replaces it. The ₹2,000 already received stays on the booking.',
+            tone: 'warning',
+            canBook: true
+        })
+    })
+
+    test('no payment: nothing said about one', () => {
+        expect(bookingState({ confirmed: { ...quote4, guestPaidAmount: 0 }, currentQuoteNo: 5 }).text).toBe(
+            'Quote 4 is booked (Super Deluxe at ₹25,000). Booking Quote 5 replaces it.'
+        )
+    })
+
+    test('hotels on the booking: the button is off and the card says what to remove', () => {
+        const reason =
+            'The booking is arranged for Quote 4. To book another quote, first remove its 1 hotel or transport line on the booking.'
+        expect(
+            bookingState({ confirmed: { ...quote4, quoteSwitch: { allowed: false, reason } }, currentQuoteNo: 5 })
+        ).toEqual({
+            label: 'Book Quote 5 instead',
+            text: `Quote 4 is booked (Super Deluxe at ₹25,000). ${reason}`,
+            tone: 'error',
+            canBook: false
+        })
     })
 })

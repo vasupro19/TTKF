@@ -2,7 +2,7 @@
  * QUOTE STATUS — where a quotation stands: its step in the lead journey (the same five steps the Leads screen
  * shows) and what is still missing before it can go to the guest. Pure functions, no React.
  */
-import { HOTEL_TIERS } from './quoteDays'
+import { HOTEL_TIERS, formatRupees } from './quoteDays'
 
 /** @returns {boolean} true when at least one hotel category has a price */
 export const hasPrice = priceData => HOTEL_TIERS.some(tier => Number(priceData?.[tier.priceKey]) > 0)
@@ -106,3 +106,49 @@ export const whatsAppMessage = ({ guestName = '', company = '', url }) =>
     `Hi ${guestName || 'there'},\n\n` +
     `Here is your trip itinerary with hotel options and prices:\n${url}\n\n` +
     `Tap the link to view it on your phone. Reply here if you would like to change anything.`
+
+const tierLabel = key => HOTEL_TIERS.find(tier => tier.priceKey === key)?.label || key || ''
+
+/**
+ * @description the Book card of a quote: what its button says, the line above it, and whether it can be pressed.
+ *              Booking another quote moves the lead's one booking to it — what the guest paid stays and counts towards
+ *              the new price. Hotels, transport, open requests or a live invoice on the booking stop it until removed;
+ *              the server says which (quoteSwitch), so the card says so before anyone presses the button.
+ * @returns {{ label: string, text: string, tone: 'muted'|'plain'|'warning'|'error', canBook: boolean }}
+ */
+export const bookingState = ({ confirmed = null, currentQuoteNo }) => {
+    if (!confirmed?.selectedPackage) {
+        return {
+            label: `Book Quote ${currentQuoteNo}`,
+            text: 'When the guest confirms, turn this quote into a booking.',
+            tone: 'muted',
+            canBook: true
+        }
+    }
+    const what = `${tierLabel(confirmed.selectedPackage)} at ${formatRupees(confirmed.sellingPrice) || '—'}`
+    if (confirmed.quotationNo === currentQuoteNo) {
+        return {
+            label: 'Update the booking',
+            text: `Quote ${currentQuoteNo} is booked — ${what}.`,
+            tone: 'plain',
+            canBook: true
+        }
+    }
+    const booked = `Quote ${confirmed.quotationNo} is booked (${what}).`
+    if (confirmed.quoteSwitch?.allowed === false) {
+        return {
+            label: `Book Quote ${currentQuoteNo} instead`,
+            text: `${booked} ${confirmed.quoteSwitch.reason || ''}`.trim(),
+            tone: 'error',
+            canBook: false
+        }
+    }
+    const paid = Number(confirmed.guestPaidAmount) || 0
+    const keeps = paid > 0 ? ` The ${formatRupees(paid)} already received stays on the booking.` : ''
+    return {
+        label: `Book Quote ${currentQuoteNo} instead`,
+        text: `${booked} Booking Quote ${currentQuoteNo} replaces it.${keeps}`,
+        tone: 'warning',
+        canBook: true
+    }
+}
