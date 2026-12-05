@@ -554,7 +554,13 @@ export function EmailPreview({
                             <CircularProgress aria-label='Loading the email' />
                         </Box>
                     ) : (
-                        <iframe srcDoc={html} title={title} style={{ width: '100%', height: '100%', border: 'none' }} />
+                        // ? an empty sandbox: no script, and treated as another site (as MailPreview.jsx)
+                        <iframe
+                            sandbox=''
+                            srcDoc={html}
+                            title={title}
+                            style={{ width: '100%', height: '100%', border: 'none' }}
+                        />
                     )}
                 </Box>
                 <Stack

@@ -150,7 +150,7 @@ export const readEnquiry = (raw, { text, campaigns = [], vehicles = [], today = 
 
     // ? the places the guest named: only those whose name is in the text, so the route is never the AI's guess
     const words = ` ${sourceLower.replace(/[^a-z0-9]+/g, ' ')} `
-    const places = cleanPlaces(Array.isArray(raw?.places) ? raw.places : []).filter(place =>
+    const places = cleanPlaces(Array.isArray(raw?.places) ? raw.places : [], { once: true }).filter(place =>
         words.includes(
             ` ${place.name
                 .toLowerCase()

@@ -262,6 +262,48 @@ describe('route and day skeleton', () => {
         ])
     })
 
+    test('a place the guest comes back to takes the leg from the place before it, not the first one', () => {
+        const { requirements: revisit } = resolveRequirements({
+            ...BASE,
+            origin: 'Palampur',
+            destinations: [
+                { name: 'Bir', nights: 2 },
+                { name: 'Shoja', nights: 2 },
+                { name: 'Bir', nights: 1 }
+            ]
+        })
+        const route = buildRoute(revisit)
+        const days = buildDaySkeleton(route, revisit)
+        const legOf = day => route.legs.find(leg => leg.id === day.legId)
+        const arrivals = days.filter(day => day.legId).map(day => `${legOf(day).from}>${legOf(day).to}`)
+        expect(arrivals).toEqual(['Palampur>Bir', 'Bir>Shoja', 'Shoja>Bir', 'Bir>Palampur'])
+        // ? each day knows which stay it belongs to, so the second visit to Bir is not counted with the first
+        expect(days.map(day => day.stayIndex)).toEqual([0, 0, 1, 1, 2, undefined])
+    })
+
+    test('a trip that starts at its first place and ends at its last has no drive there (a flight in and out of Goa)', () => {
+        const { requirements: flown } = resolveRequirements({
+            ...BASE,
+            origin: 'goa',
+            finalDestination: 'Goa',
+            destinations: [{ name: 'Goa', nights: 3 }]
+        })
+        const route = buildRoute(flown)
+        expect(route.stops.map(stop => stop.name)).toEqual(['Goa'])
+        expect(route.legs).toEqual([])
+        const days = buildDaySkeleton(route, flown)
+        expect(days.map(day => day.type)).toEqual([
+            DAY_TYPES.ARRIVAL,
+            DAY_TYPES.FULL_DAY,
+            DAY_TYPES.FULL_DAY,
+            DAY_TYPES.DEPARTURE
+        ])
+        expect(days.every(day => !day.legId)).toBe(true)
+        // ? an airport outside the place is still a drive
+        const { requirements: airport } = resolveRequirements({ ...flown, origin: 'Goa Airport' })
+        expect(buildRoute(airport).legs.map(leg => `${leg.from}>${leg.to}`)).toEqual(['Goa Airport>Goa'])
+    })
+
     test('5 nights are 6 days, each with a type', () => {
         const days = buildDaySkeleton(buildRoute(requirements), requirements)
         expect(days.map(day => day.type)).toEqual([

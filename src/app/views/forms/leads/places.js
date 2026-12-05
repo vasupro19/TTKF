@@ -16,19 +16,23 @@ const placeKey = name =>
         .toLowerCase()
 
 /**
- * @description the places as the server keeps them: a name each, nights a whole number from 1 to 30 or null, each
- *              place once (the first kept), the empty rows left out
+ * @param {{ once?: boolean }} [options] `once` keeps each place only once, wherever it repeats
+ * @description the places as the server keeps them: a name each, nights a whole number from 1 to 30 or null, none twice in
+ *              a row (the first kept; coming back to a place later, Bir then Shoja then Bir, is a second stay), the
+ *              empty rows left out
  */
-export const cleanPlaces = list => {
-    const seen = new Set()
+export const cleanPlaces = (list, { once = false } = {}) => {
     const places = []
     ;(Array.isArray(list) ? list : []).forEach(item => {
         const name = String(item?.name ?? '')
             .replace(/\s+/g, ' ')
             .trim()
             .slice(0, 120)
-        if (!name || seen.has(placeKey(name))) return
-        seen.add(placeKey(name))
+        // ? `once`: what an AI read from a message names each place once, so a repeat there is a slip, not a return visit
+        const repeats = once
+            ? places.some(place => placeKey(place.name) === placeKey(name))
+            : places.length && placeKey(places[places.length - 1].name) === placeKey(name)
+        if (!name || repeats) return
         const nights = Number(item?.nights)
         places.push({
             name,

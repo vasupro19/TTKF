@@ -5,6 +5,8 @@
  * sharpens it and can be added whenever the guest says it, so none of it blocks the agent.
  */
 
+import { normalizeText } from '../packages/tripEngine/requirements'
+
 // ? the value is what is saved and priced; the label says the star level a guest asks for ("3 star" is Deluxe —
 // ? the enquiry reader reads it the same way, leads/enquiryReader.js)
 export const HOTEL_CATEGORIES = [
@@ -83,7 +85,9 @@ const TEXT_FIELDS = [
     'foodPlan',
     'pickupLocation',
     'arriveBy',
+    'arrivePoint',
     'leaveBy',
+    'leavePoint',
     'dropLocation',
     'tourType',
     'taxiType',
@@ -92,12 +96,128 @@ const TEXT_FIELDS = [
     'contactStatus',
     'leadRemarks'
 ]
+// ? yes or nothing: held in the form as 'yes' or '', sent as true or null
+const FLAG_FIELDS = ['arriveOvernight', 'leaveOvernight']
 
-// ? behind "More details": useful for operations, rarely known on the first call
+// ? a Volvo, train or flight is a ticket: the guest meets the cab where it ends and leaves the cab where it starts
+export const TICKET_WAYS = ['Volvo', 'Train', 'Flight']
+export const isTicketWay = value => TICKET_WAYS.includes(String(value || ''))
+
+const PLACE_FIELDS = ['pickupLocation', 'arrivePoint', 'leavePoint', 'dropLocation']
+
+// ? a place typed all in small letters ("goa airport") is written as a name ("Goa Airport"); one with capitals is left alone
+export const placeName = value => {
+    const text = String(value ?? '')
+        .trim()
+        .replace(/\s+/g, ' ')
+    return text && text === text.toLowerCase()
+        ? text.replace(/(^|[\s(/-])(\p{L})/gu, (_, gap, letter) => gap + letter.toUpperCase())
+        : text
+}
+
+// ? a flight lands the same day: only a Volvo or a train has a night on board
+export const canRunOvernight = value => isTicketWay(value) && String(value) !== 'Flight'
+
+/**
+ * HOW THE GUEST GETS THERE AND BACK, as the form asks it: each way of travel names its two places the way the ticket reads
+ * ("Flying from Delhi", "Lands at Goa airport"), so nobody has to work out which field is which. What is stored is unchanged:
+ *   arriving — `pickupLocation` where the guest sets off (or the cab picks them up), `arrivePoint` where the ticket ends
+ *   leaving  — `leavePoint` where the ticket starts (the cab drops them there), `dropLocation` where it ends (or the cab drops them)
+ */
+const ARRIVE_WORDS = {
+    '': { from: 'Cab picks up at', fromHint: 'e.g. Chandigarh airport, or the guest’s hotel in Delhi' },
+    Flight: { from: 'Flying from', fromHint: 'e.g. Delhi', to: 'Lands at', toHint: 'e.g. Goa airport' },
+    Train: { from: 'Train from', fromHint: 'e.g. Delhi', to: 'Gets off at', toHint: 'e.g. Jammu Tawi' },
+    Volvo: { from: 'Volvo from', fromHint: 'e.g. Delhi', to: 'Gets off at', toHint: 'e.g. Palampur' },
+    Self: { from: 'Cab meets the guest at', fromHint: 'Empty: at the first place' }
+}
+const LEAVE_WORDS = {
+    '': { to: 'Cab drops at', toHint: 'e.g. Delhi airport' },
+    Flight: { from: 'Flies out from', fromHint: 'e.g. Goa airport', to: 'Flying to', toHint: 'e.g. Delhi' },
+    Train: { from: 'Train from', fromHint: 'e.g. Jammu Tawi', to: 'Going to', toHint: 'e.g. Delhi' },
+    Volvo: { from: 'Volvo from', fromHint: 'e.g. Palampur', to: 'Going to', toHint: 'e.g. Delhi' },
+    Self: { to: 'Cab leaves the guest at', toHint: 'Empty: at the last place' }
+}
+
+/** @description the labels of the arriving fields for a way of travel: `to` only for a ticket */
+export const arriveWords = way => ARRIVE_WORDS[String(way || '')] || ARRIVE_WORDS['']
+/** @description the labels of the leaving fields for a way of travel: `from` only for a ticket */
+export const leaveWords = way => LEAVE_WORDS[String(way || '')] || LEAVE_WORDS['']
+
+const said = value => String(value ?? '').trim()
+
+/**
+ * @description the arrival in one line, to check at a glance: "Flight Delhi → Goa airport. Our cab meets the guest at Goa
+ *              airport." '' when there is nothing to say yet
+ * @param {string} firstPlace the trip's first place, where a ticket with no landing place ends
+ */
+export const arrivalLine = (values = {}, firstPlace = '') => {
+    if (!isTicketWay(values.arriveBy)) return ''
+    const lands = said(values.arrivePoint) || said(firstPlace)
+    if (!lands) return ''
+    const from = said(values.pickupLocation)
+    const night = canRunOvernight(values.arriveBy) && values.arriveOvernight === 'yes' ? ', overnight' : ''
+    return `${values.arriveBy} ${from ? `${from} → ` : 'to '}${lands}${night}. Our cab meets the guest at ${lands}.`
+}
+
+/**
+ * @description the way home in one line: "Our cab drops the guest at Goa airport. Flight Goa airport → Delhi." A ticket with
+ *              no place to go to returns to where the guest came from.
+ * @param {string} lastPlace the trip's last place, where a ticket with no boarding place starts
+ */
+export const departureLine = (values = {}, lastPlace = '') => {
+    if (!isTicketWay(values.leaveBy)) return ''
+    const boards = said(values.leavePoint) || said(lastPlace)
+    if (!boards) return ''
+    const to = said(values.dropLocation) || said(values.pickupLocation)
+    const night = canRunOvernight(values.leaveBy) && values.leaveOvernight === 'yes' ? ', overnight' : ''
+    return `Our cab drops the guest at ${boards}. ${values.leaveBy} ${boards}${to ? ` → ${to}` : ''}${night}.`
+}
+
+const filled = value => value !== null && value !== undefined && String(value).trim() !== ''
+
+// ? "goa airport" names Goa: the place, as a whole word, inside what was typed
+const namesPlace = (typed, place) => {
+    const key = normalizeText(place)
+    return Boolean(key) && ` ${normalizeText(typed)} `.includes(` ${key} `)
+}
+
+/**
+ * @description the two places of a ticket typed the wrong way round. A guest does not fly FROM the trip's own first place to
+ *              somewhere else ("Flying from: goa airport, Lands at: delhi" for a Goa trip), nor home TO its last place. Returns
+ *              which way looks swapped, { arrive, leave }, and `goesNowhere`: a ticket home that both starts and ends at the last
+ *              place ("Flies out from: goa, Flying to: goa airport").
+ */
+export const swappedTicketPlaces = (values = {}, { first = '', last = '' } = {}) => {
+    const leaving = isTicketWay(values.leaveBy) && namesPlace(values.dropLocation, last)
+    const leave = leaving && filled(values.leavePoint) && !namesPlace(values.leavePoint, last)
+    return {
+        arrive:
+            isTicketWay(values.arriveBy) &&
+            filled(values.arrivePoint) &&
+            namesPlace(values.pickupLocation, first) &&
+            !namesPlace(values.arrivePoint, first),
+        leave,
+        goesNowhere: leaving && !leave
+    }
+}
+
+/**
+ * @description the trip with the ticket places put the right way round (see swappedTicketPlaces), and a ticket home that
+ *              "goes to" the last place itself treated as going back where the guest came from: what the planner reads
+ */
+export const tripWithTicketsFixed = (values = {}, ends = {}) => {
+    const swapped = swappedTicketPlaces(values, ends)
+    const fixed = { ...values }
+    if (swapped.arrive) Object.assign(fixed, { pickupLocation: values.arrivePoint, arrivePoint: values.pickupLocation })
+    if (swapped.leave) Object.assign(fixed, { leavePoint: values.dropLocation, dropLocation: values.leavePoint })
+    if (swapped.goesNowhere) fixed.dropLocation = ''
+    return fixed
+}
+
+// ? behind "More details": useful for operations, rarely known on the first call. How the guest gets there and back is a
+//   section of its own, always shown.
 export const MORE_DETAIL_FIELDS = [
-    'dropLocation',
-    'arriveBy',
-    'leaveBy',
     'tourType',
     'taxiType',
     'extraBedding',
@@ -108,9 +228,7 @@ export const MORE_DETAIL_FIELDS = [
 ]
 
 export const emptyTripDetails = () =>
-    Object.fromEntries([...COUNT_FIELDS, ...DATE_FIELDS, ...TEXT_FIELDS].map(field => [field, '']))
-
-const filled = value => value !== null && value !== undefined && String(value).trim() !== ''
+    Object.fromEntries([...COUNT_FIELDS, ...DATE_FIELDS, ...TEXT_FIELDS, ...FLAG_FIELDS].map(field => [field, '']))
 
 export const hasMoreDetails = values => MORE_DETAIL_FIELDS.some(field => filled(values[field]))
 
@@ -143,6 +261,9 @@ export const fromGuestDetail = (row = {}) => {
     })
     TEXT_FIELDS.forEach(field => {
         values[field] = filled(row[field]) ? String(row[field]) : ''
+    })
+    FLAG_FIELDS.forEach(field => {
+        values[field] = row[field] === true || row[field] === 'true' || row[field] === 1 ? 'yes' : ''
     })
     return values
 }
@@ -194,6 +315,13 @@ export const toGuestPayload = (values, leadId) => {
     TEXT_FIELDS.forEach(field => {
         payload[field] = filled(values[field]) ? String(values[field]).trim() : null
     })
+    // ? places are saved as names ("delhi" → "Delhi"): the prices, tickets and the guest's quote show them as typed
+    PLACE_FIELDS.forEach(field => {
+        payload[field] = filled(values[field]) ? placeName(values[field]) : null
+    })
+    // ? a night on board only on a Volvo or a train: a flight keeps no stale box
+    payload.arriveOvernight = values.arriveOvernight === 'yes' && canRunOvernight(values.arriveBy) ? true : null
+    payload.leaveOvernight = values.leaveOvernight === 'yes' && canRunOvernight(values.leaveBy) ? true : null
     return payload
 }
 

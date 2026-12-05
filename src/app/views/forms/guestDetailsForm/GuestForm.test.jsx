@@ -172,7 +172,10 @@ vi.mock('@/app/store/slices/api/campaignSlice', () => ({
 }))
 vi.mock('@/app/store/slices/api/guestQuote', () => ({
     useGetGuestQuotesQuery: () => ({ data: { data: api.savedQuotes }, refetch: api.refetchQuotes }),
-    useSetGuestQuoteCampaignMutation: mutation((...args) => api.setQuoteCampaign(...args))
+    useSetGuestQuoteCampaignMutation: mutation((...args) => api.setQuoteCampaign(...args)),
+    // ? the quote's flights and trains: none yet, nothing suggested
+    useGetQuoteTicketsQuery: () => ({ data: { data: { ready: true, tickets: [], suggested: [] } }, isFetching: false }),
+    useSaveQuoteTicketsMutation: idle
 }))
 vi.mock('@/app/store/slices/api/guestTourPrice', () => ({
     useGetGuestTourPriceQuery: () => ({ data: undefined, isFetching: false }),

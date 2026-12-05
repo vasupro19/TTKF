@@ -40,13 +40,14 @@ export const validatePlan = (plan, profile) => {
     const stayDays = days.filter(day => day.type !== DAY_TYPES.DEPARTURE)
     const nightsByStay = name => stayDays.filter(day => sameName(day.stay, name)).length
 
-    check('origin', 'Origin included', !requirements.origin || route.stops[0]?.name === requirements.origin, {
+    check('origin', 'Origin included', !requirements.origin || sameName(route.stops[0]?.name, requirements.origin), {
         hard: true
     })
     check(
         'final',
         'Final destination included',
-        !requirements.finalDestination || route.stops[route.stops.length - 1]?.name === requirements.finalDestination,
+        !requirements.finalDestination ||
+            sameName(route.stops[route.stops.length - 1]?.name, requirements.finalDestination),
         { hard: true }
     )
 
@@ -58,10 +59,18 @@ export const validatePlan = (plan, profile) => {
         detail: missingStays.map(item => item.name).join(', ')
     })
 
-    const wrongNights = requirements.destinations.filter(item => nightsByStay(item.name) !== item.nights)
+    // ? each stay is counted on its own days: a place the guest comes back to (Bir, Shoja, Bir) is two stays, not one of three nights
+    const byIndex = stayDays.every(day => day.stayIndex !== undefined)
+    const nightsOfStay = (item, index) =>
+        byIndex ? stayDays.filter(day => day.stayIndex === index).length : nightsByStay(item.name)
+    const wrongNights = requirements.destinations.filter((item, index) => nightsOfStay(item, index) !== item.nights)
     check('nights', 'Hotel nights match', !wrongNights.length && stayDays.length === totalNightsOf(requirements), {
         hard: true,
-        detail: wrongNights.map(item => `${item.name}: ${nightsByStay(item.name)} of ${item.nights}`).join(', ')
+        detail: wrongNights
+            .map(
+                item => `${item.name}: ${nightsOfStay(item, requirements.destinations.indexOf(item))} of ${item.nights}`
+            )
+            .join(', ')
     })
 
     const uncovered = requirements.requiredAttractions.filter(item => !covers(plan, item.name))

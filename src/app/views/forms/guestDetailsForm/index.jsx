@@ -56,6 +56,7 @@ import GuestTourPriceForm from './pricingTour'
 import PackageConversion from './packageConvertModal'
 import ItinerarySection from './itenarySection'
 import QuoteJourney from './quote/QuoteJourney'
+import QuoteTickets from './quote/QuoteTickets'
 import { quoteStageKey, whatsAppMessage } from './quote/quoteStatus'
 import TripDetailsStep from './TripDetailsStep'
 import { cleanPlaces, placeOptions, samePlaces } from '../leads/places'
@@ -1174,6 +1175,15 @@ Need description: ${shouldFillDescription ? 'yes' : 'no'}`
                                 onRatesOpened={() => setRatesForQuote(null)}
                             />
                         }
+                        ticketsCard={
+                            <QuoteTickets
+                                leadId={leadId}
+                                quoteNo={currentQuoteNo}
+                                adults={Number(tripValues.adults) || 0}
+                                childCount={Number(tripValues.children) || 0}
+                                active={activeTab === 1}
+                            />
+                        }
                         priceData={price?.data || null}
                         confirmedPackage={confirmedPackage?.data || null}
                         lastSharedQuoteNo={leadData?.data?.lastSharedQuoteNo || null}
@@ -1311,6 +1321,9 @@ Need description: ${shouldFillDescription ? 'yes' : 'no'}`
                             </Box>
                         ) : (
                             <iframe
+                                // ? an empty sandbox: the email runs no script and is treated as another site, so nothing in it
+                                // ? can call the API with the agent's sign-in
+                                sandbox=''
                                 srcDoc={previewHtml}
                                 style={{
                                     width: '100%',

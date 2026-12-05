@@ -182,7 +182,7 @@ RULES:
 4. Never include anything in "excluded", and respect "constraints" (e.g. no trekking, limited walking).
 5. Match the pace, travellers, styles and interests (e.g. cafes, snow, photography).
 6. "fixed" lists the required places already on that day. Never list them again: "activities" are only ADDITIONAL places. When usableMinutes is 90 or more, use it — e.g. after returning from an excursion, a short visit near the hotel or in town.
-7. "title": under 10 words naming the day's key places, including the fixed ones, e.g. "Kufri, Green Valley & Jakhu Temple". For an ARRIVAL or TRANSFER day name the route, e.g. "Delhi to Shimla & Mall Road Evening"; for DEPARTURE, e.g. "Manali to Delhi Return".
+7. "title": 3 to 7 words saying what the day is about, the way a good tour brochure names a day — the experience, not the stops: e.g. "Heritage Churches & a Riverside Stroll", "Forts, Cliffs & a Golden Sunset", "Snow Point Thrills & Valley Views", "Arrival & a Relaxed Beach Evening", "Scenic Drive into the Mountains", "Last Breakfast & Fond Farewell". NEVER a place name of any kind (no town, destination, landmark or route), never "Local Sightseeing", never a number, never the same word twice in one title. Each day's title is different.
 8. Only real, well-known places, correctly spelled, written in English letters only. For cafes, restaurants and shops name the area ("<Area> cafes", "<Market> shopping") unless the place is a long-established landmark.
 9. Every place must be in or near that day's own location. Never use a place, area or name from a different region or state.
 

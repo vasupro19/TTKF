@@ -66,6 +66,28 @@ describe('a quote priced from the rate card', () => {
         )
         expect(inputsLine(null, true)).toBe('')
     })
+
+    test('a cab-only quote says so and leaves out nights, rooms and meals', () => {
+        const inputs = {
+            cabOnly: true,
+            persons: 2,
+            nights: 0,
+            rooms: 1,
+            mealPlan: 'CP',
+            vehicle: 'Innova',
+            marginPct: 15
+        }
+        expect(inputsLine(inputs, true)).toBe('2 guests · Innova only, no hotel · 15% margin')
+        expect(inputsLine(inputs, false)).toBe('2 guests · Innova only, no hotel')
+    })
+
+    test('a cab-only price fills just the first price box', () => {
+        const cabOnly = {
+            categories: [{ priceKey: 'deluxePrice', label: 'Cab only', ok: true, perPerson: 8100, missing: [] }]
+        }
+        expect(pricesFromResult(cabOnly, { basis: 'perPerson', people: 2 })).toEqual({ deluxePrice: '8100' })
+        expect(pricedCount(cabOnly)).toBe(1)
+    })
 })
 
 describe('the prices typed beside missing rates', () => {

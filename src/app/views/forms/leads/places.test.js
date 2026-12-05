@@ -19,6 +19,25 @@ describe('the places a guest wants', () => {
         expect(cleanPlaces(undefined)).toEqual([])
     })
 
+    test('coming back to a place is a second stay; the same place typed twice in a row is one', () => {
+        expect(
+            cleanPlaces([
+                { name: 'Bir', nights: 2 },
+                { name: 'Shoja', nights: 2 },
+                { name: 'bir', nights: 1 },
+                { name: 'Bir', nights: 3 }
+            ])
+        ).toEqual([
+            { name: 'Bir', nights: 2 },
+            { name: 'Shoja', nights: 2 },
+            { name: 'bir', nights: 1 }
+        ])
+        expect(cleanPlaces([{ name: 'Bir' }, { name: 'Shoja' }, { name: 'Bir' }], { once: true })).toEqual([
+            { name: 'Bir', nights: null },
+            { name: 'Shoja', nights: null }
+        ])
+    })
+
     test('read as "Shimla 2N, Manali" on the list, and "Shimla 2 nights, Manali 1 night" for the AI', () => {
         const places = [
             { name: 'Shimla', nights: 2 },

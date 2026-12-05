@@ -299,6 +299,7 @@ export default function ItinerarySection({
     onDeleteDay,
     onMoveDay,
     priceForm,
+    ticketsCard = null,
     priceData = null,
     confirmedPackage = null,
     lastSharedQuoteNo = null,
@@ -488,6 +489,15 @@ export default function ItinerarySection({
                         </Box>
                     </Box>
 
+                    {ticketsCard ? (
+                        <Box component='section' aria-labelledby='quote-tickets' sx={{ ...card, mb: 2.5 }}>
+                            <SectionTitle>
+                                <span id='quote-tickets'>Flights &amp; trains</span>
+                            </SectionTitle>
+                            {ticketsCard}
+                        </Box>
+                    ) : null}
+
                     {hasDays ? (
                         <Box component='section' aria-labelledby='quote-prices' sx={card}>
                             <SectionTitle>
@@ -636,6 +646,7 @@ ItinerarySection.propTypes = {
     onDeleteDay: PropTypes.func.isRequired,
     onMoveDay: PropTypes.func.isRequired,
     priceForm: PropTypes.node.isRequired,
+    ticketsCard: PropTypes.node,
     priceData: priceShape,
     confirmedPackage: confirmedShape,
     lastSharedQuoteNo: PropTypes.number,

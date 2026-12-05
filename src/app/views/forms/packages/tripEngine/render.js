@@ -14,6 +14,7 @@
  */
 
 import { DAY_TYPES } from './route'
+import { normalizeText } from './requirements'
 
 const roundTo = (minutes, step) => Math.round(minutes / step) * step
 
@@ -104,6 +105,164 @@ export const standardDayTitle = (dayPlan, ordinal = 1) => {
 
 export const renderDayTitle = (dayPlan, ordinal = 1) =>
     standardDayTitle(dayPlan, ordinal) || dayPlan.title || fallbackTitle(dayPlan)
+
+// ---------------------------------------------------------------- the title the guest reads
+
+// ? what kind of day a place makes, for a title when the model gave none
+const THEMES = {
+    temple: 'Temples',
+    museum: 'Museums',
+    market: 'Markets',
+    cafe: 'Cafés',
+    viewpoint: 'Viewpoints',
+    nature: 'Nature Trails',
+    walk: 'Leisurely Walks',
+    activity: 'Adventure',
+    sightseeing: 'Sightseeing'
+}
+
+const themeOf = dayPlan => {
+    const words = [
+        ...new Set((dayPlan.activities || []).map(activity => THEMES[activity.category]).filter(Boolean))
+    ].slice(0, 3)
+    return words.join(', ').replace(/, ([^,]*)$/, ' & $1')
+}
+
+/**
+ * @description whether a title names the day's own town, or where its journey starts or ends, or numbers the day: "Goa Local
+ *              Sightseeing 2", "Delhi to Goa". The quote shows the place with the day already.
+ */
+export const namesItsPlace = (title, dayPlan) => {
+    const text = ` ${normalizeText(title)} `
+    const places = [dayPlan.location, dayPlan.stay, dayPlan.leg?.from, dayPlan.leg?.to].filter(Boolean)
+    return (
+        /\d|local sightseeing/i.test(title) ||
+        places.some(place => normalizeText(place) && text.includes(` ${normalizeText(place)} `))
+    )
+}
+
+/**
+ * @description the title the guest reads: what the day is about, as a good brochure names it — "Forts, Cliffs & a Golden
+ *              Sunset", "Arrival & a Relaxed Beach Evening" — never the town's name or a number ("Goa Local Sightseeing 2").
+ *              The model's title when it keeps to that, else one from the kind of day and its places.
+ */
+// ? a word that belongs to the place it stands before ("North Goa", "Old Manali"), and words left hanging once it is gone
+const PLACE_PART = 'north|south|east|west|central|old|new|upper|lower|greater'
+const HANGING =
+    /^(?:in|of|at|to|around|across|from|and|&|,|-|–|—|:)\s+|\s+(?:in|of|at|to|around|across|from|and|&|,|-|–|—|:)$/i
+const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * @description the model's title with the day's own places taken out — "North Goa Beaches & Forts" → "Beaches & Forts",
+ *              "Sunset Cruise in Goa" → "Sunset Cruise" — or '' when too little is left, or it is numbered
+ */
+export const withoutItsPlace = (title, dayPlan) => {
+    if (/\d|local sightseeing/i.test(title)) return ''
+    const places = [dayPlan.location, dayPlan.stay, dayPlan.leg?.from, dayPlan.leg?.to].filter(Boolean)
+    let text = ` ${title} `
+    places.forEach(place => {
+        const name = escape(String(place).trim())
+        text = text.replace(new RegExp(`\\s(?:(?:${PLACE_PART})\\s+)?${name}(?:['’]s)?(?=[\\s,&:–—-])`, 'gi'), ' ')
+    })
+    text = text.replace(/\s+/g, ' ').trim()
+    for (let pass = 0; pass < 3; pass += 1) text = text.replace(HANGING, '').trim()
+    text = text.replace(/\s*&\s*&\s*/g, ' & ').replace(/^&\s*|\s*&$/g, '')
+    if (text.split(' ').filter(word => /[a-z]/i.test(word)).length < 2) return ''
+    return text[0].toUpperCase() + text.slice(1)
+}
+
+// ? small words a title may say twice: "A Day of Forts & a Sunset"
+const SMALL_WORDS = new Set([
+    'a',
+    'an',
+    'and',
+    'the',
+    'of',
+    'in',
+    'on',
+    'at',
+    'to',
+    'by',
+    'with',
+    'for',
+    'from',
+    'into'
+])
+
+/**
+ * @description the title with a word it already said taken out — "Vibrant Markets & Vibrant Coastal Vibes" → "Vibrant Markets &
+ *              Coastal Vibes" — or '' when too little is left
+ */
+export const withoutRepeats = title => {
+    const seen = new Set()
+    const kept = []
+    String(title || '')
+        .split(/\s+/)
+        .filter(Boolean)
+        .forEach(word => {
+            const key = normalizeText(word)
+            if (!key || SMALL_WORDS.has(key) || !seen.has(key)) {
+                if (key && !SMALL_WORDS.has(key)) seen.add(key)
+                kept.push(word)
+                return
+            }
+            // ? the comma or colon after a word taken out stays: "Forts, Vibrant Beaches, Vibrant Cafés" keeps its list
+            const mark = word.match(/[,:;]$/)?.[0]
+            if (mark && kept.length && !/[,:;&]$/.test(kept[kept.length - 1])) kept[kept.length - 1] += mark
+        })
+    let text = kept.join(' ')
+    for (let pass = 0; pass < 3; pass += 1) text = text.replace(HANGING, '').trim()
+    text = text
+        .replace(/\s*&\s*&\s*/g, ' & ')
+        .replace(/[,:;]\s*&/g, ' &')
+        .replace(/^&\s*|\s*[&,:;]$/g, '')
+    return text.split(' ').filter(word => /[a-z]/i.test(word)).length < 2 ? '' : text
+}
+
+export const guestDayTitle = dayPlan => {
+    const own = withoutRepeats(
+        String(dayPlan.title || '')
+            .replace(/\s+/g, ' ')
+            .trim()
+    )
+    if (own && !namesItsPlace(own, dayPlan)) return own
+    const kept = own ? withoutItsPlace(own, dayPlan) : ''
+    if (kept && !namesItsPlace(kept, dayPlan)) return kept
+    const theme = themeOf(dayPlan)
+    if (dayPlan.type === DAY_TYPES.DEPARTURE) return theme ? `${theme} & Farewell` : 'Departure with Happy Memories'
+    if (dayPlan.leg) return theme ? `Scenic Drive & ${theme}` : 'Scenic Drive & Check-in'
+    if (dayPlan.type === DAY_TYPES.ARRIVAL) return theme ? `Arrival & ${theme}` : 'Arrival & a Relaxed Evening'
+    if (dayPlan.type === DAY_TYPES.EXCURSION) return theme ? `Day Trip: ${theme}` : 'Full-Day Excursion'
+    return theme || 'A Day at Leisure'
+}
+
+// ? another wording for a title already used on the trip, so no two days of a quote read the same
+const OTHER_WORDINGS = [
+    'Another Day to Explore',
+    'A Fresh Day of Discoveries',
+    'Unhurried Exploring',
+    'More to See & Savour',
+    'Hidden Corners & Easy Walks',
+    'A Day of Local Flavours',
+    'Slow Mornings & Open Afternoons'
+]
+
+/**
+ * @description the guest's titles for a whole trip, each different: a title already used takes the next unused other wording
+ * @param {object[]} dayPlans
+ * @returns {string[]}
+ */
+export const guestDayTitles = dayPlans => {
+    const used = new Set()
+    return dayPlans.map(dayPlan => {
+        let title = guestDayTitle(dayPlan)
+        if (used.has(normalizeText(title))) {
+            title = OTHER_WORDINGS.find(wording => !used.has(normalizeText(wording))) || title
+        }
+        used.add(normalizeText(title))
+        return title
+    })
+}
 
 // ---------------------------------------------------------------- the day as a paragraph
 

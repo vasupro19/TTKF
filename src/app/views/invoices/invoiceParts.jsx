@@ -115,6 +115,8 @@ export function InvoiceDialog({ invoice, canCancel, onClose, notify }) {
                                     : 'A cancelled invoice keeps its number and can’t be sent.'}
                             </Typography>
                             <iframe
+                                // ? an empty sandbox: no script, and treated as another site (as MailPreview.jsx)
+                                sandbox=''
                                 title={`Invoice ${invoice.number}`}
                                 srcDoc={preview.html}
                                 style={{ width: '100%', height: '65vh', border: 'none' }}

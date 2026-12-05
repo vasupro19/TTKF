@@ -19,11 +19,14 @@ import { useCreatePlannedPackageMutation } from '@/app/store/slices/api/packageS
 import {
     buildHotelsRequest,
     daysFromPlan,
+    journeyFromTrip,
     packageNameFor,
     parseAiReply,
     planFromTrip,
     readHotels,
     stayPlaces,
+    ticketTrip,
+    withJourneyDays,
     withPhotos
 } from './aiPackage'
 import { tripSummary } from './tripDetails'
@@ -138,7 +141,9 @@ function AiPackageDialog({
                 return
             }
             setPhase('saving')
-            const planned = daysFromPlan(trip)
+            const cabDays = daysFromPlan(trip)
+            // ? the same trip the planner read: a ticket typed the wrong way round is put right
+            const planned = withJourneyDays(cabDays, journeyFromTrip(ticketTrip(tripValues, route)))
             const stays = stayPlaces(planned)
             const known = new Set(earlyPlaces.map(lower))
             const found = await Promise.all([early, lookUp(stays.filter(place => !known.has(lower(place))))])
@@ -149,7 +154,7 @@ function AiPackageDialog({
             const days = withPhotos(planned, photos)
             const saved = await createPlannedPackage({
                 campaignId,
-                name: packageNameFor(trip) || `${region || 'Trip'} package`,
+                name: packageNameFor(trip, planned.length - cabDays.length) || `${region || 'Trip'} package`,
                 days,
                 places: stays.map(name => ({ name, ...(hotels.get(lower(name)) || {}) }))
             }).unwrap()

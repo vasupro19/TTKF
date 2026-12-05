@@ -3,6 +3,7 @@
  *
  * The server answers with the four hotel categories, each priced (`ok`, with `perPerson`) or not (`missing` says which rate the
  * rate card lacks). Only the priced ones are used: a category that could not be priced keeps whatever the agent had typed.
+ * A cab-only quote (no hotel nights) comes back as ONE category, "Cab only", that fills the first price box (Deluxe).
  */
 import { PER_PERSON, TOTAL, priceBasisOf } from './pricing'
 
@@ -37,13 +38,16 @@ export const missingRates = result => [
 /** @description the line under the heading: who the price is for and how it was worked out (the margin only for those who may see it) */
 export const inputsLine = (inputs, canSeeCosts) => {
     if (!inputs) return ''
-    const parts = [
-        `${inputs.persons} guest${inputs.persons === 1 ? '' : 's'}`,
-        `${inputs.nights} night${inputs.nights === 1 ? '' : 's'}`,
-        `${inputs.rooms} room${inputs.rooms === 1 ? '' : 's'}`,
-        `${inputs.mealPlan} meals`,
-        inputs.vehicle ? `${inputs.vehicle} cab` : 'no cab'
-    ]
+    // ? a cab-only quote has no hotel, so nights, rooms and meals are left out of the line
+    const parts = inputs.cabOnly
+        ? [`${inputs.persons} guest${inputs.persons === 1 ? '' : 's'}`, `${inputs.vehicle || 'Cab'} only, no hotel`]
+        : [
+              `${inputs.persons} guest${inputs.persons === 1 ? '' : 's'}`,
+              `${inputs.nights} night${inputs.nights === 1 ? '' : 's'}`,
+              `${inputs.rooms} room${inputs.rooms === 1 ? '' : 's'}`,
+              `${inputs.mealPlan} meals`,
+              inputs.vehicle ? `${inputs.vehicle} cab` : 'no cab'
+          ]
     if (canSeeCosts && inputs.marginPct !== null && inputs.marginPct !== undefined)
         parts.push(`${inputs.marginPct}% margin${inputs.marginFrom ? ` (${inputs.marginFrom})` : ''}`)
     return parts.join(' · ')

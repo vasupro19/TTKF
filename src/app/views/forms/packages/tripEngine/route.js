@@ -34,10 +34,15 @@ export const legKey = leg => `${normalizeText(leg.from)}>${normalizeText(leg.to)
 export const buildRoute = requirements => {
     const { mode } = requirements.transport
     const stays = requirements.destinations.map(item => ({ destination: item.name, nights: item.nights }))
-    const final = requirements.finalDestination || requirements.origin
+    // ? a trip that starts at its first place (the flight lands in Goa) or ends at its last (the flight home leaves from Goa) has
+    //   no drive there: that end is the stay itself, not a stop of its own
+    const sameAs = (name, stay) => Boolean(name && stay) && normalizeText(name) === normalizeText(stay.destination)
+    const origin = sameAs(requirements.origin, stays[0]) ? '' : requirements.origin
+    const finalName = requirements.finalDestination || requirements.origin
+    const final = sameAs(finalName, stays[stays.length - 1]) ? '' : finalName
 
     const stops = [
-        ...(requirements.origin ? [{ name: requirements.origin, kind: 'origin' }] : []),
+        ...(origin ? [{ name: origin, kind: 'origin' }] : []),
         ...stays.map(stay => ({ name: stay.destination, kind: 'stay', nights: stay.nights })),
         ...(final ? [{ name: final, kind: 'final' }] : [])
     ]
@@ -64,7 +69,15 @@ const addDays = (isoDate, days) => {
  */
 export const buildDaySkeleton = (route, requirements) => {
     const days = []
-    const legTo = name => route.legs.find(leg => leg.to === name && leg.from !== name)
+    // ? the leg INTO the nth stay is found by position, not by name: a guest who comes back to a place (Bir, then Shoja, then Bir
+    //   again) must get the leg from Shoja on the second visit, not the one from where the trip began. A stay that follows a stay at
+    //   the same place has no leg into it.
+    const stopOfStay = stayIndex => (route.stops[0]?.kind === 'origin' ? 1 : 0) + stayIndex
+    const legInto = stayIndex => {
+        const stop = stopOfStay(stayIndex)
+        const leg = stop > 0 ? route.legs[stop - 1] : null
+        return leg && normalizeText(leg.from) !== normalizeText(leg.to) ? leg : null
+    }
 
     route.stays.forEach((stay, stayIndex) => {
         for (let night = 0; night < stay.nights; night += 1) {
@@ -75,13 +88,15 @@ export const buildDaySkeleton = (route, requirements) => {
             if (isArrivalDay) {
                 type = stayIndex === 0 ? DAY_TYPES.ARRIVAL : DAY_TYPES.TRANSFER
                 // ? the first stay only has an inbound leg when there is an origin
-                leg = stayIndex === 0 && !requirements.origin ? null : legTo(stay.destination) || null
+                leg = legInto(stayIndex)
             }
 
             days.push({
                 type,
                 location: stay.destination,
                 stay: stay.destination,
+                // ? which stay of the route this day belongs to: a place the guest comes back to has two
+                stayIndex,
                 dayAtStay: night + 1,
                 legId: leg?.id || null
             })

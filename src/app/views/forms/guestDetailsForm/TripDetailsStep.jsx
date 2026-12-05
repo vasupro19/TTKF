@@ -1,7 +1,19 @@
 import { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { useFormik } from 'formik'
-import { Box, Button, Collapse, Grid, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import {
+    Alert,
+    Box,
+    Button,
+    Checkbox,
+    Collapse,
+    FormControlLabel,
+    Grid,
+    MenuItem,
+    Stack,
+    TextField,
+    Typography
+} from '@mui/material'
 import { ExpandLess, ExpandMore } from '@mui/icons-material'
 import CustomButton from '@core/components/extended/CustomButton'
 import { ChoicePills } from '../packages/tripUi/Choice'
@@ -12,8 +24,15 @@ import {
     MEAL_PLANS,
     TRAVEL_WAYS,
     TRIP_TYPES,
+    arrivalLine,
+    arriveWords,
+    canRunOvernight,
+    departureLine,
     hasMoreDetails,
+    isTicketWay,
+    leaveWords,
     suggestedRooms,
+    swappedTicketPlaces,
     validateTripDetails
 } from './tripDetails'
 import useVehicles from '../../vehicles/useVehicles'
@@ -95,7 +114,7 @@ Field.propTypes = {
     onChange: PropTypes.func
 }
 
-function Choice({ formik, name, label, options }) {
+function Choice({ formik, name, label, options, onChange = null }) {
     return (
         <Box>
             <Typography color='text.secondary' sx={{ fontSize: '0.875rem', mb: 1 }}>
@@ -105,7 +124,7 @@ function Choice({ formik, name, label, options }) {
                 name={label}
                 options={options}
                 value={String(formik.values[name] ?? '')}
-                onChange={value => formik.setFieldValue(name, value)}
+                onChange={onChange || (value => formik.setFieldValue(name, value))}
             />
         </Box>
     )
@@ -115,10 +134,198 @@ Choice.propTypes = {
     formik: formikShape.isRequired,
     name: PropTypes.string.isRequired,
     label: PropTypes.string.isRequired,
-    options: PropTypes.arrayOf(PropTypes.shape({ value: PropTypes.string, label: PropTypes.string })).isRequired
+    options: PropTypes.arrayOf(PropTypes.shape({ value: PropTypes.string, label: PropTypes.string })).isRequired,
+    onChange: PropTypes.func
 }
 
 const filled = value => value !== null && value !== undefined && String(value).trim() !== ''
+
+// ? what the itinerary will make of the answers, in one line under them
+function JourneyLine({ children }) {
+    if (!children) return null
+    return (
+        <Typography
+            color='text.secondary'
+            sx={{ fontSize: '0.8125rem', mt: 1, px: 1.5, py: 1, borderRadius: 1, bgcolor: 'action.hover' }}
+        >
+            {children}
+        </Typography>
+    )
+}
+
+JourneyLine.propTypes = { children: PropTypes.node }
+
+/**
+ * One way of the trip: how the guest travels, then its places side by side as the ticket reads them ("Flying from" →
+ * "Lands at"), the night on board for a Volvo or train, and what the itinerary will make of it.
+ */
+function TravelWay({ formik, label, way, overnight, words, fields, line, toHelper, fromHelper }) {
+    const ticket = isTicketWay(formik.values[way])
+    // ? a flight has no night on board: choosing one clears the box
+    const choose = value => {
+        formik.setFieldValue(way, value)
+        if (!canRunOvernight(value)) formik.setFieldValue(overnight, '')
+    }
+    const [fromField, toField] = fields
+    return (
+        <Box>
+            <Choice formik={formik} name={way} label={label} options={TRAVEL_WAYS} onChange={choose} />
+            <Grid container spacing={2} sx={{ mt: 0.25 }}>
+                {words.from && fromField ? (
+                    <Grid item xs={12} sm={words.to && toField ? 6 : 12}>
+                        <Field
+                            formik={formik}
+                            name={fromField}
+                            label={words.from}
+                            placeholder={words.fromHint}
+                            helper={ticket ? fromHelper : ''}
+                        />
+                    </Grid>
+                ) : null}
+                {words.to && toField ? (
+                    <Grid item xs={12} sm={words.from && fromField ? 6 : 12}>
+                        <Field
+                            formik={formik}
+                            name={toField}
+                            label={words.to}
+                            placeholder={words.toHint}
+                            helper={ticket ? toHelper : ''}
+                        />
+                    </Grid>
+                ) : null}
+            </Grid>
+            {canRunOvernight(formik.values[way]) ? (
+                <FormControlLabel
+                    sx={{ mt: 0.5 }}
+                    control={
+                        <Checkbox
+                            checked={formik.values[overnight] === 'yes'}
+                            onChange={event => formik.setFieldValue(overnight, event.target.checked ? 'yes' : '')}
+                        />
+                    }
+                    label='Overnight journey: the night is spent on board'
+                />
+            ) : null}
+            <JourneyLine>{line}</JourneyLine>
+        </Box>
+    )
+}
+
+TravelWay.propTypes = {
+    formik: formikShape.isRequired,
+    label: PropTypes.string.isRequired,
+    way: PropTypes.string.isRequired,
+    overnight: PropTypes.string.isRequired,
+    words: PropTypes.shape({
+        from: PropTypes.string,
+        fromHint: PropTypes.string,
+        to: PropTypes.string,
+        toHint: PropTypes.string
+    }).isRequired,
+    fields: PropTypes.arrayOf(PropTypes.string).isRequired,
+    line: PropTypes.string,
+    toHelper: PropTypes.string,
+    fromHelper: PropTypes.string
+}
+
+/**
+ * How the guest gets there and back. Arriving: where they set off and where the ticket ends (the cab meets them there).
+ * Leaving: where the cab drops them to board, and where the ticket goes. By cab, one place each way.
+ */
+function GettingThere({ formik, firstPlace, lastPlace }) {
+    const { values } = formik
+    const arriving = isTicketWay(values.arriveBy)
+    const leaving = isTicketWay(values.leaveBy)
+    // ? a guest does not fly from the trip's own first place, nor home to its last: those two were typed the wrong way round
+    const swapped = swappedTicketPlaces(values, { first: firstPlace, last: lastPlace })
+    const swap = (a, b) => {
+        formik.setFieldValue(a, values[b] ?? '')
+        formik.setFieldValue(b, values[a] ?? '')
+    }
+    const way = value => String(value || '').toLowerCase()
+    return (
+        <Stack spacing={3}>
+            {swapped.arrive ? (
+                <Alert
+                    severity='warning'
+                    action={
+                        <Button color='inherit' size='small' onClick={() => swap('pickupLocation', 'arrivePoint')}>
+                            Swap them
+                        </Button>
+                    }
+                >
+                    The {way(values.arriveBy)} seems to leave from {firstPlace}, the trip’s first place. Did you mean
+                    from {String(values.arrivePoint).trim()} to {String(values.pickupLocation).trim()}?
+                </Alert>
+            ) : null}
+            {swapped.goesNowhere ? (
+                <Alert
+                    severity='warning'
+                    action={
+                        <Button color='inherit' size='small' onClick={() => formik.setFieldValue('dropLocation', '')}>
+                            Clear it
+                        </Button>
+                    }
+                >
+                    The {way(values.leaveBy)} home goes to {String(values.dropLocation).trim()}, where the trip ends.
+                    Where does the guest go home to?
+                    {filled(values.pickupLocation) && arriving
+                        ? ` Left empty, it’s back to ${String(values.pickupLocation).trim()}.`
+                        : ''}
+                </Alert>
+            ) : null}
+            {swapped.leave ? (
+                <Alert
+                    severity='warning'
+                    action={
+                        <Button color='inherit' size='small' onClick={() => swap('leavePoint', 'dropLocation')}>
+                            Swap them
+                        </Button>
+                    }
+                >
+                    The {way(values.leaveBy)} home seems to go to {lastPlace}, the trip’s last place. Did you mean from{' '}
+                    {String(values.dropLocation).trim()} to {String(values.leavePoint).trim()}?
+                </Alert>
+            ) : null}
+            <TravelWay
+                formik={formik}
+                label='Arrives by'
+                way='arriveBy'
+                overnight='arriveOvernight'
+                words={arriveWords(values.arriveBy)}
+                fields={['pickupLocation', arriving ? 'arrivePoint' : null]}
+                fromHelper='Where the guest sets off'
+                toHelper={
+                    firstPlace ? `Our cab meets the guest here. Empty: ${firstPlace}` : 'Our cab meets the guest here'
+                }
+                line={arrivalLine(values, firstPlace)}
+            />
+            <TravelWay
+                formik={formik}
+                label='Goes home by'
+                way='leaveBy'
+                overnight='leaveOvernight'
+                words={leaveWords(values.leaveBy)}
+                fields={[leaving ? 'leavePoint' : null, 'dropLocation']}
+                fromHelper={
+                    lastPlace ? `Our cab drops the guest here. Empty: ${lastPlace}` : 'Our cab drops the guest here'
+                }
+                toHelper={
+                    filled(values.pickupLocation) && arriving
+                        ? `Empty: back to ${String(values.pickupLocation).trim()}`
+                        : ''
+                }
+                line={departureLine(values, lastPlace)}
+            />
+        </Stack>
+    )
+}
+
+GettingThere.propTypes = {
+    formik: formikShape.isRequired,
+    firstPlace: PropTypes.string,
+    lastPlace: PropTypes.string
+}
 
 /**
  * The guest's vehicle, from the agency's list (the Vehicles screen). A vehicle saved before the list changed (e.g. "Hatchback") still
@@ -202,6 +409,10 @@ function TripDetailsStep({
     }
 
     const roomsSuggested = !roomsSetByAgent && filled(formik.values.rooms)
+    // ? where a ticket with no place of its own ends (the first place) or starts (the last)
+    const named = (places || []).map(place => String(place?.name || '').trim()).filter(Boolean)
+    const firstPlace = named[0] || ''
+    const lastPlace = named[named.length - 1] || ''
 
     return (
         <Box component='form' noValidate onSubmit={formik.handleSubmit} sx={{ maxWidth: 760 }}>
@@ -291,17 +502,15 @@ function TripDetailsStep({
                 </Box>
 
                 <Box>
+                    <SectionTitle optional>Getting there and back</SectionTitle>
+                    <GettingThere formik={formik} firstPlace={firstPlace} lastPlace={lastPlace} />
+                </Box>
+
+                <Box>
                     <SectionTitle optional>Stay</SectionTitle>
                     <Stack spacing={2.5}>
                         <Choice formik={formik} name='packageType' label='Hotel category' options={HOTEL_CATEGORIES} />
                         <Choice formik={formik} name='foodPlan' label='Meals' options={MEAL_PLANS} />
-                        <Field
-                            formik={formik}
-                            name='pickupLocation'
-                            label='Pickup from'
-                            placeholder='e.g. Chandigarh airport'
-                            helper='Where the cab starts, or where the guest boards if they come by Volvo, train or flight (choose that under More details).'
-                        />
                     </Stack>
                 </Box>
 
@@ -316,31 +525,18 @@ function TripDetailsStep({
                         More details
                     </Button>
                     <Typography color='text.secondary' sx={{ fontSize: '0.8125rem', px: 0.5 }}>
-                        Drop point, vehicle, trip type, extra beds, lead quality, notes
+                        Guest’s home state, vehicle, trip type, extra beds, lead quality, notes
                     </Typography>
                     <Collapse in={showMore}>
                         <Stack id='trip-more-details' spacing={2.5} sx={{ pt: 3 }}>
-                            <Grid container spacing={2}>
-                                <Grid item xs={12} sm={6}>
-                                    <Field
-                                        formik={formik}
-                                        name='dropLocation'
-                                        label='Drop at'
-                                        placeholder='e.g. Delhi railway station'
-                                        helper='Where the cab ends, or where the guest gets off if they leave by Volvo, train or flight.'
-                                    />
-                                </Grid>
-                                <Grid item xs={12} sm={6}>
-                                    <Field
-                                        formik={formik}
-                                        name='originState'
-                                        label='Guest is from'
-                                        placeholder='State or city'
-                                    />
-                                </Grid>
-                            </Grid>
-                            <Choice formik={formik} name='arriveBy' label='Guest arrives by' options={TRAVEL_WAYS} />
-                            <Choice formik={formik} name='leaveBy' label='Guest leaves by' options={TRAVEL_WAYS} />
+                            <Box sx={{ maxWidth: { sm: '50%' } }}>
+                                <Field
+                                    formik={formik}
+                                    name='originState'
+                                    label='Guest is from'
+                                    placeholder='State or city'
+                                />
+                            </Box>
                             <Choice formik={formik} name='tourType' label='Trip type' options={TRIP_TYPES} />
                             <VehicleSelect formik={formik} />
                             <Box sx={{ maxWidth: 180 }}>

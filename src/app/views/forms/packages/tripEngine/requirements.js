@@ -89,12 +89,11 @@ export const normalizeRequirements = raw => {
     const input = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
     const base = emptyRequirements()
 
-    const destinations = uniqueBy(
-        list(input.destinations)
-            .map(item => ({ name: str(item?.name, 60), nights: nights(item?.nights) }))
-            .filter(item => item.name),
-        item => normalizeText(item.name)
-    )
+    // ? a place twice in a row is the same stay typed twice; coming back to a place later (Bir, Shoja, Bir) is a second stay
+    const destinations = list(input.destinations)
+        .map(item => ({ name: str(item?.name, 60), nights: nights(item?.nights) }))
+        .filter(item => item.name)
+        .filter((item, index, all) => index === 0 || normalizeText(all[index - 1].name) !== normalizeText(item.name))
 
     const requiredAttractions = uniqueBy(
         list(input.requiredAttractions)

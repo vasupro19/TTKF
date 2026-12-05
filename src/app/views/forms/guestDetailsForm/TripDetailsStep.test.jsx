@@ -135,3 +135,71 @@ describe('the guest’s vehicle, from the agency’s own list', () => {
         expect(options()).toEqual(['Not decided', 'Volvo', 'No vehicle'])
     })
 })
+
+describe('getting there and back', () => {
+    const GOA = [{ name: 'Goa', nights: 6 }]
+    const show = values => {
+        const onSave = vi.fn()
+        render(
+            <TripDetailsStep
+                initialValues={{ adults: '2', pickupDate: '2026-12-12', ...values }}
+                isNew={false}
+                onSave={onSave}
+                places={GOA}
+            />
+        )
+        return onSave
+    }
+    const way = (group, name) =>
+        fireEvent.click(within(screen.getByRole('group', { name: group })).getByRole('button', { name }))
+    const save = () => fireEvent.click(screen.getByRole('button', { name: /save/i }))
+
+    test('a flight reads as the ticket does — flying from, lands at — with no night on board', () => {
+        show({ arriveBy: 'Flight', pickupLocation: 'Delhi', leaveBy: 'Flight' })
+        expect(screen.getByLabelText('Flying from')).toHaveValue('Delhi')
+        expect(screen.getByLabelText('Lands at')).toHaveValue('')
+        expect(screen.getByLabelText('Flies out from')).toBeInTheDocument()
+        expect(screen.getByLabelText('Flying to')).toBeInTheDocument()
+        expect(screen.queryByLabelText(/Overnight journey/)).not.toBeInTheDocument()
+        expect(screen.getByText('Flight Delhi → Goa. Our cab meets the guest at Goa.')).toBeInTheDocument()
+        expect(screen.getByText('Our cab drops the guest at Goa. Flight Goa → Delhi.')).toBeInTheDocument()
+    })
+
+    test('by cab, one place each way', () => {
+        show({})
+        expect(screen.getByLabelText('Cab picks up at')).toBeInTheDocument()
+        expect(screen.getByLabelText('Cab drops at')).toBeInTheDocument()
+        expect(screen.queryByLabelText('Lands at')).not.toBeInTheDocument()
+    })
+
+    test('a Volvo can be overnight; changing to a flight clears the night on board', async () => {
+        const onSave = show({})
+        way('Arrives by', 'Volvo')
+        fireEvent.click(screen.getByLabelText(/Overnight journey/))
+        way('Arrives by', 'Flight')
+        expect(screen.queryByLabelText(/Overnight journey/)).not.toBeInTheDocument()
+        save()
+        await waitFor(() =>
+            expect(onSave).toHaveBeenCalledWith(
+                expect.objectContaining({ arriveBy: 'Flight', arriveOvernight: '' }),
+                GOA
+            )
+        )
+    })
+
+    test('places typed the wrong way round are pointed out and swapped in one click', async () => {
+        const onSave = show({ arriveBy: 'Flight', pickupLocation: 'goa airport', arrivePoint: 'delhi' })
+        expect(screen.getByRole('alert')).toHaveTextContent(/seems to leave from Goa, the trip’s first place/)
+        fireEvent.click(screen.getByRole('button', { name: 'Swap them' }))
+        expect(screen.getByLabelText('Flying from')).toHaveValue('delhi')
+        expect(screen.getByLabelText('Lands at')).toHaveValue('goa airport')
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+        save()
+        await waitFor(() =>
+            expect(onSave).toHaveBeenCalledWith(
+                expect.objectContaining({ pickupLocation: 'delhi', arrivePoint: 'goa airport' }),
+                GOA
+            )
+        )
+    })
+})
